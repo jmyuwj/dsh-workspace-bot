@@ -1,79 +1,79 @@
 # dsh-workspace-bot
 
-English · [简体中文](./README.zh-CN.md)
+简体中文 · [English](./README.en.md)
 
-Workspace-bound Bot shortcuts and per-session settings plugin for DeepSeek Harness (DSH). No external gateway required—it builds directly on native DSH sessions and models, letting you save reusable presets of workspace, model, reasoning effort, permission policy, and role instructions and launch them from the sidebar.
+DeepSeek Harness（DSH）工作区 Bot 插件。无需外部网关，直接复用 DSH 原生会话与模型能力，将常用的工作区、模型、推理档位、权限策略与固定职责保存为 Bot 预设，并在侧栏一键恢复或新建会话。
 
-Tested with DeepSeek Harness Desktop and Web (`0.2.2-rc.5`). Works on Windows and macOS with built-in English and Chinese UI locales.
+适配 DeepSeek Harness Desktop 与 Web（测试版本 `0.2.2-rc.5`），支持 Windows 与 macOS，内置中英文界面。
 
-## Preview
+## 界面预览
 
-### Sidebar Bot Shortcuts & Active Bot Session
-![Sidebar Bot shortcuts and active Bot session](./assets/preview-sidebar.png)
+### 侧栏 Bot 快捷入口与当前 Bot 会话
+![侧栏 Bot 快捷入口与当前 Bot 会话](./assets/preview-sidebar.png)
 
-### Bots Management Panel
-![Bots management panel](./assets/preview-settings.png)
+### Bots 管理面板
+![Bots 管理面板](./assets/preview-settings.png)
 
-### Session Role Snapshot & Per-Session Model Switcher
-![Session role snapshot and per-session model switcher](./assets/preview-session-model.png)
+### 会话职责快照与单会话模型切换
+![会话职责快照与单会话模型切换](./assets/preview-session-model.png)
 
-## Features
+## 功能特性
 
-- **Workspace-bound Bot presets**: Configure each Bot with a bound workspace, default model, reasoning effort, permission policy, role prompt, and custom avatar color or uploaded square image.
-- **Sidebar shortcuts and session row badges**: Pin a Bot in the sidebar above workspaces to launch a new Bot session in one click, and choose where its avatar appears on workspace session rows (`Right`, `Left`, or `Off`).
-- **Resume or start fresh from the Bots panel**: In **Bots**, open a Bot's latest session from the list or click **+ New session** in the editor to start a new one.
-- **Real-time session Bot switching and one-click detach**: Click the Bot trigger in the conversation header or empty session options to open a grouped Bot list (current workspace first, other workspaces labeled) and switch the active Bot preset (role prompt, model, reasoning effort, permissions, and avatar) in real time, or click the external `×` button to detach the Bot while keeping the session's current model and permissions.
-- **Persist unpinned sidebar plugins**: Optionally remember plugins unpinned into **More** so their hidden state is restored after restarting DSH.
+- **工作区绑定 Bot 预设**：为每个 Bot 指定绑定工作区、默认模型、推理档位、权限策略与固定职责提示词，支持自定义图标颜色或上传方图头像。
+- **侧栏常驻快捷入口与头像徽章**：开启侧栏常驻展示后，可在工作区上方一键新建该 Bot 的会话，并支持配置工作区会话行中的头像位置（右侧 / 左侧 / 关闭）。
+- **管理页复用或新建会话**：在 **Bots** 管理页既可点击列表右侧按钮恢复该 Bot 的最近会话，也可在编辑区点击 **+ 新建会话** 开启全新会话。
+- **会话层实时切换 Bot 与外置一键移除**：在会话标题旁或空白会话选项中点击当前 Bot 名称（未绑定会话显示 **选择 Bot**），可展开按工作区分组的 Bot 列表并实时替换当前会话的职责提示词、模型与推理档位、权限策略与头像；点击外置 `×` 按钮可一键移除当前会话 Bot（保留当前会话模型与权限不变）。
+- **侧栏插件收起状态记忆**：可选开启记忆通过图钉收进更多的侧栏插件，重启 DSH 后保持隐藏状态。
 
-## Installation
+## 安装方式
 
-> **DSH Desktop note**: Running `dsh plugin --profile web add ...` in a terminal installs into `profiles/web`, which is separate from the Desktop app profile. For **DSH Desktop**, use **Option 1 (In-app Plugins panel)** below. After any install or upgrade, restart DSH so the host side reloads.
+> **DSH 桌面端提示**：在终端执行 `dsh plugin --profile web add ...` 会安装到 `profiles/web`，与桌面端使用的 profile 相互独立，不会出现在桌面应用中。**DSH 桌面端请优先使用方式一（应用内插件页）**。无论哪种方式，安装或升级后均需重启 DSH 使宿主侧生效。
 
-### Option 1: In-app Plugins panel (Recommended for Desktop & Web)
+### 方式一：应用内插件页直装（Desktop 与 Web 通用，推荐）
 
-1. Open **Plugins -> Add Plugin** inside DeepSeek Harness.
-2. Enter one of the following:
-   - The npm package name `dsh-workspace-bot` (once published to npm), or
-   - A GitHub Release tarball URL (`https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz`), or
-   - A local `.tgz` package built from source.
-3. Click **Install**, enable the plugin, and restart DSH.
+1. 打开 DSH 的 **插件 -> 添加插件**。
+2. 任选以下一种来源填写或选择：
+   - npm 包名 `dsh-workspace-bot`（发布到 npm 后可用）；
+   - GitHub Release 预构建 `.tgz` 下载链接（`https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz`）；
+   - 本地打包生成的 `.tgz` 文件。
+3. 点击 **安装** 并启用，重启 DSH 即可。
 
-### Option 2: GitHub Release prebuilt tarball (CLI, no build required)
+### 方式二：GitHub Release 预构建包命令行安装（免本地构建）
 
-Download or install directly from a GitHub Release `.tgz` asset (replace `web` with your target profile name):
+将命令中的 `web` 替换为实际使用的 profile 名称：
 
 ```bash
 dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz
 ```
 
-### Option 3: Direct from GitHub repository (CLI)
+### 方式三：GitHub 仓库直装（命令行）
 
-This repository includes prebuilt `dist/client.js`, so you can install the latest `main` branch directly:
+本仓库已包含预构建的 `dist/client.js`，可直接从 `main` 分支安装最新代码：
 
 ```bash
 dsh plugin --profile web add github:jmyuwj/dsh-workspace-bot
 ```
 
-### Option 4: Ask a DSH Agent to install it
+### 方式四：发提示词让 DSH Agent 自动安装
 
-Paste the following prompt into any DSH session with terminal access (replace `web` with your profile name, or use the in-app Plugins panel on Desktop):
+复制以下提示词发给任意有终端权限的 DSH 会话（按实际 profile 名称替换 `web`；桌面端请走方式一）：
 
 ```text
-Install the dsh-workspace-bot plugin for DeepSeek Harness:
-1. Run: dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz
-2. Verify workspace-bot appears in the profile configuration.
-3. Remind me to restart DSH and hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R).
+帮我安装 DeepSeek Harness 插件 dsh-workspace-bot：
+1. 执行：dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz
+2. 检查配置中已包含 workspace-bot
+3. 完成后提醒我重启 DSH 并硬刷新浏览器（Ctrl+Shift+R / Cmd+Shift+R）
 ```
 
-### Option 5: npm / DSH Plugin Market or build from source
+### 方式五：npm / 插件市场安装，或本地源码打包
 
-Once published to npm (or listed in `awesome-dsh-plugin` / DSH Plugin Market):
+发布到 npm（或通过 `awesome-dsh-plugin` 收录至 DSH 插件市场）后，可直接在插件市场搜索安装或执行：
 
 ```bash
 dsh plugin --profile web add dsh-workspace-bot@latest
 ```
 
-To pack locally from source instead:
+如需从源码自行打包安装：
 
 ```bash
 git clone https://github.com/jmyuwj/dsh-workspace-bot.git
@@ -83,32 +83,32 @@ npm run build
 npm pack
 ```
 
-This generates `dsh-workspace-bot-0.3.0.tgz`, which can be installed via **Plugins -> Add Plugin** or `dsh plugin --profile web add ./dsh-workspace-bot-0.3.0.tgz`.
+执行后会在根目录生成 `dsh-workspace-bot-0.3.0.tgz`，可通过 **插件 -> 添加插件** 安装，或执行 `dsh plugin --profile web add ./dsh-workspace-bot-0.3.0.tgz`。
 
-## Usage
+## 使用说明
 
-1. **Create and manage Bots**: Open **Bots** in the sidebar (or **More -> Bots**) to create, reorder, edit, or delete Bots with their workspace, default model, reasoning effort, permission, role instructions, and avatar.
-2. **Launch from sidebar shortcuts**: Enable **Pin this Bot in the sidebar** to pin a Bot above workspaces; clicking a pinned Bot starts a new session with its preset workspace, model, permissions, and role.
-3. **Resume or create from the Bots panel**: Click the launch icon on a Bot row in **Configured Bots** to resume its latest session in the bound workspace, or click **+ New session** in the editor to start a fresh one. Existing sessions remain accessible in the DSH workspace session list even after a Bot is deleted.
-4. **Switch or remove a Bot in any session**: Click the Bot name (or **Select Bot** on an unbound session) in the conversation header or empty session options to switch to any configured Bot in real time; click the external `×` button to detach the current Bot without resetting the session's model or permissions.
+1. **创建与管理 Bot**：从侧栏点击 **Bots**（或 **更多 -> Bots**）进入管理界面，新建 Bot 并配置名称、绑定工作区、默认模型、推理档位、权限、固定职责和头像；支持调整排序与删除。
+2. **侧栏快捷新建会话**：开启 **侧栏常驻展示该 Bot** 后，该 Bot 会固定在侧栏工作区上方；点击常驻入口即可按其预设快速新建会话。
+3. **管理页恢复最近会话或新建**：在 **已配置 Bot** 列表点击右侧打开图标可恢复该 Bot 在绑定工作区内的最近会话，点击编辑区 **+ 新建会话** 则新建独立会话；删除 Bot 后，历史会话仍保留在 DSH 工作区会话列表中可正常打开。
+4. **会话层实时切换与移除 Bot**：在会话标题旁（或空白会话选项中）点击 Bot 名称或 **选择 Bot**，即可展开列表实时替换当前会话 Bot 并立即应用其职责、模型与权限；点击右侧外置 `×` 按钮可一键移除当前会话 Bot，同时保留当前会话的模型与权限不变。
 
-> Note: Role and avatar updates sync to existing sessions immediately; workspace, default model, and permission changes apply to newly created sessions.
+> 说明：修改 Bot 的职责与头像会实时同步到已有会话；修改工作区、默认模型与权限仅对新建会话生效。
 
-## Development
+## 开发与校验
 
 ```bash
 npm ci
-npm run build   # Bundle dist/client.js with esbuild
-npm run check   # Syntax-check index.js, src/protocol.js, and dist/client.js
-npm pack        # Pack an installable .tgz archive
+npm run build   # 使用 esbuild 构建 dist/client.js
+npm run check   # 语法检查 index.js、src/protocol.js 与 dist/client.js
+npm pack        # 生成可安装的 .tgz 插件包
 ```
 
-## Data Storage
+## 数据存储
 
-- **Bot definitions**: Saved to the active DSH profile via the DSH Config Editor under plugin ID `workspace-bot`.
-- **Session links and role snapshots**: Stored via DSH Storage Domain in the `workspace_bot` domain.
-- **Model, reasoning effort, and permissions**: Stored on the native DSH session itself.
-- **Sidebar UI preferences**: Session row avatar placement and remembered unpinned plugins are stored in browser `localStorage`.
+- **Bot 配置列表**：通过 DSH Config Editor 写入当前 profile 的配置中（插件 ID 为 `workspace-bot`）。
+- **会话关联与职责快照**：通过 DSH Storage Domain 保存在 `workspace_bot` 存储域中。
+- **模型、推理档位与权限**：记录在对应的 DSH 原生会话中。
+- **侧栏界面偏好**：头像位置与插件收起记忆保存在浏览器 `localStorage` 中。
 
 ## License
 

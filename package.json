@@ -2,7 +2,7 @@
   "name": "dsh-workspace-bot",
   "version": "0.3.0",
   "type": "module",
-  "description": "Workspace-bound Bot shortcuts and session settings for DeepSeek Harness",
+  "description": "DeepSeek Harness (DSH) 工作区 Bot 快捷入口与会话实时切换插件 | Workspace-bound Bot shortcuts and real-time session switcher for DeepSeek Harness",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -34,7 +34,7 @@
     "locale/*.json",
     "icon.png",
     "README.md",
-    "README.zh-CN.md",
+    "README.en.md",
     "LICENSE"
   ],
   "dsh": {
