@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { avatarColorIds, panelId, workspaceBotRemote } from './protocol.js';
 import en from '../locale/en.json';
 import zh from '../locale/zh.json';
@@ -204,6 +204,19 @@ function OpenChatIcon({ size = 14 }) {
 function CheckIcon({ size = 13 }) {
   return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M3.4 8.4l3 3.1 6.2-6.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+
+function ChevronDownIcon({ size = 12 }) {
+  return <svg className="wb-session-chevron" width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M4.2 6.2L8 10l3.8-3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+
+function SettingsIcon({ size = 13 }) {
+  return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>;
 }
 
@@ -734,91 +747,21 @@ function Settings({ actions, pinControl, rowBadgeControl, t, tp }) {
   </main>;
 }
 
-function SessionModelForm({ sessionId, actions, t }) {
-  const [catalog, setCatalog] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [working, setWorking] = useState(true);
-  const [feedback, setFeedback] = useState('');
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    Promise.all([actions.catalog(), actions.sessionModel(sessionId)]).then(([choices, model]) => {
-      if (!active) return;
-      setCatalog(choices);
-      setDraft(model ?? choices.defaultModel);
-    }).catch(err => {
-      if (active) setError(err.message);
-    }).finally(() => {
-      if (active) setWorking(false);
-    });
-    return () => { active = false; };
-  }, [actions, sessionId]);
-  const active = catalog?.groups.find(group => group.id === draft?.provider)?.models.find(model => model.id === draft?.model);
-  const efforts = active?.reasoning?.efforts ?? [];
-  async function save(event) {
-    event.preventDefault();
-    setWorking(true);
-    setError('');
-    setFeedback('');
-    try {
-      setDraft(await actions.changeModel(sessionId, draft));
-      setFeedback(t('saved'));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setWorking(false);
-    }
-  }
-  return <form className="wb-session-model" onSubmit={save}>
-    <div className="wb-section-title">{t('sessionModel')}</div>
-    {draft && <fieldset className="wb-fields" disabled={working}>
-      <Field label={t('model')}>
-        <select required value={modelKey(draft.provider, draft.model)} onChange={event => {
-          const [provider, model] = JSON.parse(event.target.value);
-          setDraft({ provider, model });
-          setFeedback('');
-        }}>
-          {!active && <option value={modelKey(draft.provider, draft.model)}>{draft.model} ({t('unavailable')})</option>}
-          {catalog.groups.map(group => <optgroup key={group.id} label={group.name}>
-            {group.models.map(model => <option key={model.id} value={modelKey(group.id, model.id)}>{model.name}</option>)}
-          </optgroup>)}
-        </select>
-      </Field>
-      <Field label={t('effort')}>
-        <select disabled={!efforts.length} value={draft.reasoningEffort ?? ''} onChange={event => {
-          setDraft({ ...draft, reasoningEffort: event.target.value || undefined });
-          setFeedback('');
-        }}>
-          <option value="">{t('defaultEffort')}</option>
-          {draft.reasoningEffort && !efforts.some(effort => effort.id === draft.reasoningEffort) &&
-            <option value={draft.reasoningEffort}>{draft.reasoningEffort} ({t('unavailable')})</option>}
-          {efforts.map(effort => <option key={effort.id} value={effort.id}>{effort.name}</option>)}
-        </select>
-      </Field>
-      <div className="wb-field-wide wb-session-model-actions">
-        <button type="submit" className="wb-btn wb-btn-primary wb-btn-sm" disabled={!active}>{t('saveSessionModel')}</button>
-        {feedback && <span className="wb-saved-badge" role="status"><CheckIcon />{feedback}</span>}
-      </div>
-    </fieldset>}
-    {working && !draft && <p className="wb-muted-inline" role="status">{t('loading')}</p>}
-    {error && <div className="wb-alert wb-alert-danger" role="alert">{t('actionFailed')}{error}</div>}
-  </form>;
-}
-
-function HeaderAction({ actions, botsStore, sessionRevision, roleModal, t, useSession }) {
+function HeaderAction({ actions, botsStore, sessionRevision, botSwitcher, t, useSession }) {
   const sessionId = useSession(state => state.sessionId);
-  return <SessionRole
+  if (!sessionId) return null;
+  return <SessionBotControl
     key={sessionId}
     sessionId={sessionId}
     actions={actions}
     botsStore={botsStore}
     sessionRevision={sessionRevision}
-    roleModal={roleModal}
+    botSwitcher={botSwitcher}
     t={t}
   />;
 }
 
-function SessionRole({ sessionId, actions, botsStore, sessionRevision, roleModal, t }) {
+function SessionBotControl({ sessionId, actions, botsStore, sessionRevision, botSwitcher, t }) {
   const configVersion = useSyncExternalStore(
     botsStore.subscribe,
     () => botsStore.getSnapshot().version ?? '',
@@ -827,108 +770,227 @@ function SessionRole({ sessionId, actions, botsStore, sessionRevision, roleModal
     sessionRevision.subscribe,
     sessionRevision.getSnapshot,
   );
-  const [record, setRecord] = useState(null);
+  const isOpen = useSyncExternalStore(
+    botSwitcher.subscribe,
+    () => botSwitcher.getSnapshot()?.sessionId === sessionId,
+  );
+  const [sessionInfo, setSessionInfo] = useState(null);
+  const [detaching, setDetaching] = useState(false);
+
   useEffect(() => {
     let active = true;
-    actions.view(sessionId).then(value => {
+    actions.sessionState(sessionId).then(info => {
       if (!active) return;
-      setRecord(value);
-      roleModal.sync(sessionId, value);
+      setSessionInfo(info);
+      botSwitcher.sync(sessionId, info);
     }).catch(error => {
-      console.warn('Workspace Bot role could not be loaded', error);
+      console.warn('Workspace Bot session state could not be loaded', error);
     });
     return () => { active = false; };
-  }, [actions, sessionId, configVersion, revision, roleModal]);
+  }, [actions, sessionId, configVersion, revision, botSwitcher]);
 
-  if (!record) return null;
-  return <button
-    className="wb-role-button"
-    type="button"
-    title={t('roleTitle')}
-    onClick={() => roleModal.open(sessionId, record)}
-  >
-    <BotAvatar avatarColor={record.avatarColor} avatarImage={record.avatarImage} seed={record.name} size="xs" />
-    <span className="wb-role-name">{record.name}</span>
-  </button>;
-}
+  useEffect(() => () => {
+    botSwitcher.closeFor(sessionId);
+  }, [botSwitcher, sessionId]);
 
-function RoleModal({ roleModal, actions, t }) {
-  const modal = useSyncExternalStore(roleModal.subscribe, roleModal.getSnapshot);
-  const [showModel, setShowModel] = useState(false);
-  const [detaching, setDetaching] = useState(false);
-  const [detachError, setDetachError] = useState('');
+  if (!sessionInfo) return null;
+  const { bot, workspaceId, workspaces } = sessionInfo;
 
-  useEffect(() => {
-    setShowModel(false);
-    setDetachError('');
-  }, [modal?.sessionId, modal === null]);
-
-  useEffect(() => {
-    if (!modal) return;
-    const onKeyDown = event => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        roleModal.close();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [modal, roleModal]);
-
-  if (!modal) return null;
-  const { sessionId, record } = modal;
-
-  async function detach() {
+  function toggleMenu(event) {
     if (detaching) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    botSwitcher.toggle({ sessionId, bot, workspaceId, workspaces, rect });
+  }
+
+  async function handleDetach(event) {
+    event.stopPropagation();
+    if (detaching || !bot) return;
     setDetaching(true);
-    setDetachError('');
+    botSwitcher.close();
     try {
       await actions.detach(sessionId);
-      roleModal.close();
-    } catch (err) {
-      setDetachError(t('actionFailed') + err.message);
+      setSessionInfo(prev => (prev ? { ...prev, bot: null } : prev));
+    } catch (error) {
+      console.warn('Workspace Bot could not be detached', error);
     } finally {
       setDetaching(false);
     }
   }
 
-  return <div
-    className="wb-modal-backdrop"
-    role="presentation"
-    onMouseDown={event => {
-      if (event.target === event.currentTarget) roleModal.close();
-    }}
-  >
-    <div className="wb-modal" role="dialog" aria-modal="true" aria-label={t('roleTitle')}>
-      <div className="wb-dialog-shell">
-        <header className="wb-dialog-header">
-          <div className="wb-dialog-title">
-            <BotAvatar avatarColor={record.avatarColor} avatarImage={record.avatarImage} seed={record.name} size="sm" />
-            <strong>{record.name}</strong>
-          </div>
-          <button
-            type="button"
-            className="wb-icon-btn wb-dialog-close"
-            title={t('close')}
-            aria-label={t('close')}
-            onClick={() => roleModal.close()}
-          >
-            <CloseIcon size={16} />
-          </button>
-        </header>
-        <div className="wb-dialog-body">
-          <div className="wb-role-box">{record.role || t('noRole')}</div>
-          {showModel && <SessionModelForm sessionId={sessionId} actions={actions} t={t} />}
-          {detachError && <div className="wb-alert wb-alert-danger" role="alert">{detachError}</div>}
-        </div>
-        <footer className="wb-dialog-footer">
-          <button type="button" className="wb-btn wb-btn-sm" disabled={detaching} aria-expanded={showModel} onClick={() => setShowModel(value => !value)}>{t('sessionModel')}</button>
-          <button type="button" className="wb-btn wb-btn-sm wb-btn-danger" disabled={detaching} onClick={() => void detach()}>{t('detachBot')}</button>
-        </footer>
+  const wrapClass = [
+    'wb-session-switcher',
+    isOpen ? 'is-open' : '',
+    !bot ? 'is-empty' : '',
+  ].filter(Boolean).join(' ');
+
+  return <div className={wrapClass}>
+    <button
+      className={bot ? 'wb-session-trigger' : 'wb-session-trigger is-empty'}
+      type="button"
+      title={bot ? t('switchBot') : t('chooseBot')}
+      aria-haspopup="menu"
+      aria-expanded={isOpen}
+      disabled={detaching}
+      onClick={toggleMenu}
+    >
+      {bot
+        ? <BotAvatar avatarColor={bot.avatarColor} avatarImage={bot.avatarImage} seed={bot.id} size="xs" />
+        : <BotIcon size={13} />}
+      <span className="wb-role-name">{bot ? bot.name : t('chooseBot')}</span>
+      <ChevronDownIcon size={12} />
+    </button>
+    {bot && <button
+      type="button"
+      className="wb-session-detach"
+      title={t('detachBot')}
+      aria-label={t('detachBot')}
+      disabled={detaching}
+      onClick={event => void handleDetach(event)}
+    >
+      <CloseIcon size={12} />
+    </button>}
+  </div>;
+}
+
+function BotSwitcherPopover({ botSwitcher, botsStore, actions, t }) {
+  const menu = useSyncExternalStore(botSwitcher.subscribe, botSwitcher.getSnapshot);
+  const bots = useSyncExternalStore(botsStore.subscribe, () => botsStore.getSnapshot().bots);
+  const [switchingId, setSwitchingId] = useState(null);
+  const [error, setError] = useState('');
+  const menuRef = useRef(null);
+  const [coords, setCoords] = useState(null);
+
+  useEffect(() => {
+    setError('');
+    setSwitchingId(null);
+  }, [menu?.sessionId, menu === null]);
+
+  useLayoutEffect(() => {
+    if (!menu) {
+      setCoords(null);
+      return;
+    }
+    const margin = 8;
+    const width = menuRef.current?.offsetWidth || 264;
+    const height = menuRef.current?.offsetHeight || 220;
+    const { rect } = menu;
+    let left = rect.right - width;
+    if (left < margin) left = Math.max(margin, rect.left);
+    if (left + width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - width - margin);
+    }
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - margin && rect.top > height + margin) {
+      top = Math.max(margin, rect.top - height - 6);
+    }
+    setCoords({ left: Math.round(left), top: Math.round(top) });
+  }, [menu, bots.length, error]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onKeyDown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        botSwitcher.close();
+      }
+    };
+    const onResize = () => botSwitcher.close();
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [menu, botSwitcher]);
+
+  if (!menu) return null;
+
+  const { sessionId, bot: currentBot, workspaceId, workspaces } = menu;
+  const workspaceNames = new Map((workspaces ?? []).map(item => [item.id, item.title]));
+  const localBots = workspaceId ? bots.filter(item => item.workspaceId === workspaceId) : [];
+  const otherBots = workspaceId ? bots.filter(item => item.workspaceId !== workspaceId) : bots;
+
+  async function pickBot(targetBot) {
+    if (switchingId !== null) return;
+    if (currentBot?.id === targetBot.id) {
+      botSwitcher.close();
+      return;
+    }
+    setSwitchingId(targetBot.id);
+    setError('');
+    try {
+      await actions.assign(sessionId, targetBot.id);
+      botSwitcher.close();
+    } catch (err) {
+      setError(t('actionFailed') + err.message);
+    } finally {
+      setSwitchingId(null);
+    }
+  }
+
+  function openSettings() {
+    botSwitcher.close();
+    actions.settings();
+  }
+
+  function renderItem(item, showWorkspace) {
+    const selected = currentBot?.id === item.id;
+    const wsTitle = workspaceNames.get(item.workspaceId) ?? t('unavailable');
+    return <button
+      key={item.id}
+      type="button"
+      role="menuitemradio"
+      aria-checked={selected}
+      className={selected ? 'wb-switcher-item is-selected' : 'wb-switcher-item'}
+      disabled={switchingId !== null}
+      onClick={() => void pickBot(item)}
+    >
+      <BotAvatar avatarColor={item.avatarColor} avatarImage={item.avatarImage} seed={item.id} size="xs" />
+      <span className="wb-switcher-name">{item.name}</span>
+      {showWorkspace && <span className="wb-switcher-ws">{wsTitle}</span>}
+      {selected && <span className="wb-switcher-check"><CheckIcon size={13} /></span>}
+    </button>;
+  }
+
+  const style = coords
+    ? { left: `${coords.left}px`, top: `${coords.top}px` }
+    : { left: `${Math.max(8, Math.round(menu.rect.left))}px`, top: `${Math.round(menu.rect.bottom + 6)}px`, visibility: 'hidden' };
+
+  return <>
+    <div
+      className="wb-switcher-backdrop"
+      role="presentation"
+      onMouseDown={() => botSwitcher.close()}
+    />
+    <div
+      ref={menuRef}
+      className="wb-switcher-menu"
+      style={style}
+      role="menu"
+      aria-label={t('switchBot')}
+    >
+      {error && <div className="wb-switcher-error" role="alert">{error}</div>}
+      <div className="wb-switcher-list">
+        {bots.length === 0 && <div className="wb-switcher-empty">{t('noBotsConfigured')}</div>}
+        {localBots.length > 0 && <>
+          <div className="wb-switcher-group-label">{t('currentWorkspaceGroup')}</div>
+          {localBots.map(item => renderItem(item, false))}
+        </>}
+        {localBots.length > 0 && otherBots.length > 0 && <div className="wb-switcher-divider" />}
+        {otherBots.length > 0 && <>
+          {workspaceId && <div className="wb-switcher-group-label">{t('otherWorkspacesGroup')}</div>}
+          {otherBots.map(item => renderItem(item, true))}
+        </>}
+      </div>
+      <div className="wb-switcher-footer">
+        <button type="button" className="wb-switcher-manage" onClick={openSettings}>
+          <SettingsIcon size={13} />
+          <span>{t('settings')}</span>
+        </button>
       </div>
     </div>
-  </div>;
+  </>;
 }
 
 function SessionRowBadge({ sessionId, useSessionBadges }) {
@@ -1254,33 +1316,46 @@ function register(ctx, t, tp, ts) {
       for (const listener of sessionRevListeners) listener();
     },
   };
-  let modalState = null;
-  const modalListeners = new Set();
-  function emitModal(next) {
-    modalState = next;
-    for (const listener of modalListeners) listener();
+  let switcherState = null;
+  const switcherListeners = new Set();
+  function emitSwitcher(next) {
+    switcherState = next;
+    for (const listener of switcherListeners) listener();
   }
-  const roleModal = {
-    getSnapshot: () => modalState,
+  const botSwitcher = {
+    getSnapshot: () => switcherState,
     subscribe(listener) {
-      modalListeners.add(listener);
-      return () => modalListeners.delete(listener);
+      switcherListeners.add(listener);
+      return () => switcherListeners.delete(listener);
     },
-    open(sessionId, record) {
-      emitModal({ sessionId, record });
+    open(next) {
+      emitSwitcher(next);
     },
     close() {
-      if (modalState === null) return;
-      emitModal(null);
+      if (switcherState === null) return;
+      emitSwitcher(null);
     },
-    sync(sessionId, record) {
-      if (!modalState || modalState.sessionId !== sessionId) return;
-      if (!record) {
-        emitModal(null);
+    closeFor(sessionId) {
+      if (switcherState?.sessionId !== sessionId) return;
+      emitSwitcher(null);
+    },
+    toggle(next) {
+      if (switcherState && switcherState.sessionId === next.sessionId) {
+        emitSwitcher(null);
         return;
       }
-      if (JSON.stringify(modalState.record) !== JSON.stringify(record)) {
-        emitModal({ sessionId, record });
+      emitSwitcher(next);
+    },
+    sync(sessionId, info) {
+      if (!switcherState || switcherState.sessionId !== sessionId) return;
+      const next = {
+        ...switcherState,
+        bot: info.bot,
+        workspaceId: info.workspaceId,
+        workspaces: info.workspaces,
+      };
+      if (JSON.stringify(switcherState) !== JSON.stringify(next)) {
+        emitSwitcher(next);
       }
     },
   };
@@ -1347,7 +1422,7 @@ function register(ctx, t, tp, ts) {
   };
   ctx.effect(() => () => {
     clearPinnedPanels();
-    roleModal.close();
+    botSwitcher.close();
     if (rowBadgeDisposer) {
       try {
         rowBadgeDisposer();
@@ -1497,14 +1572,19 @@ function register(ctx, t, tp, ts) {
       if (hasAnyRowBadge(state)) void refreshBadges();
       ctx.uiWorkspace.openSession(sessionId);
     },
-    sessionModel: sessionId => call('sessionModel', sessionId),
-    changeModel: (sessionId, model) => call('changeModel', { sessionId, ...model }),
     settings: () => ctx.layout.selectPanel(panelId),
     back: () => ctx.layout.selectPanel(null),
-    async view(sessionId) {
-      const value = await call('view', sessionId);
-      if (value) botSessionIds.add(sessionId);
+    async sessionState(sessionId) {
+      const value = await call('sessionState', sessionId);
+      if (value.bot) botSessionIds.add(sessionId);
       else botSessionIds.delete(sessionId);
+      return value;
+    },
+    async assign(sessionId, botId) {
+      const value = await call('assign', { sessionId, botId });
+      botSessionIds.add(sessionId);
+      sessionRevision.bump();
+      if (hasAnyRowBadge(state)) void refreshBadges();
       return value;
     },
     async detach(sessionId) {
@@ -1525,9 +1605,9 @@ function register(ctx, t, tp, ts) {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: panelId }, Styles));
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
-    id: `${panelId}:role-modal`,
-    inject: () => ({ roleModal, actions, t }),
-  }, RoleModal));
+    id: `${panelId}:bot-switcher`,
+    inject: () => ({ botSwitcher, botsStore, actions, t }),
+  }, BotSwitcherPopover));
   ctx.slots.inject(panelListSlot, () => ctx.slots.register({
     name: panelListSlot,
     id: panelId,
@@ -1547,7 +1627,7 @@ function register(ctx, t, tp, ts) {
   }, Settings));
   for (const name of roleSlots) {
     ctx.slots.inject(name, () => ctx.slots.register({
-      name, id: panelId, order: 5, inject: () => ({ actions, botsStore, sessionRevision, roleModal, t }),
+      name, id: panelId, order: 5, inject: () => ({ actions, botsStore, sessionRevision, botSwitcher, t }),
     }, HeaderAction));
   }
 }

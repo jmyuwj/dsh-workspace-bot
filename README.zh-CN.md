@@ -22,7 +22,7 @@ DeepSeek Harness（DSH）工作区 Bot 插件。无需外部网关，直接复�
 - **工作区绑定 Bot 预设**：为每个 Bot 指定绑定工作区、默认模型、推理档位、权限策略与固定职责提示词，支持自定义图标颜色或上传方图头像。
 - **侧栏常驻快捷入口与头像徽章**：开启侧栏常驻展示后，可在工作区上方一键新建该 Bot 的会话，并支持配置工作区会话行中的头像位置（右侧 / 左侧 / 关闭）。
 - **管理页复用或新建会话**：在 **Bots** 管理页既可点击列表右侧按钮恢复该 Bot 的最近会话，也可在编辑区点击 **+ 新建会话** 开启全新会话。
-- **单会话模型切换与职责快照**：在会话标题旁或空白会话选项中查看职责快照、取消本会话 Bot 绑定，并通过 **本会话模型与推理** 单独调整当前会话的模型与推理档位，不影响全局默认模型。
+- **会话层实时切换 Bot 与外置一键移除**：在会话标题旁或空白会话选项中点击当前 Bot 名称（未绑定会话显示 **选择 Bot**），可展开按工作区分组的 Bot 列表并实时替换当前会话的职责提示词、模型与推理档位、权限策略与头像；点击外置 `×` 按钮可一键移除当前会话 Bot（保留当前会话模型与权限不变）。
 - **侧栏插件收起状态记忆**：可选开启记忆通过图钉收进更多的侧栏插件，重启 DSH 后保持隐藏状态。
 
 ## 安装方式
@@ -34,7 +34,7 @@ DeepSeek Harness（DSH）工作区 Bot 插件。无需外部网关，直接复�
 1. 打开 DSH 的 **插件 -> 添加插件**。
 2. 任选以下一种来源填写或选择：
    - npm 包名 `dsh-workspace-bot`（发布到 npm 后可用）；
-   - GitHub Release 预构建 `.tgz` 下载链接（`https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.2.0/dsh-workspace-bot-0.2.0.tgz`）；
+   - GitHub Release 预构建 `.tgz` 下载链接（`https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz`）；
    - 本地打包生成的 `.tgz` 文件。
 3. 点击 **安装** 并启用，重启 DSH 即可。
 
@@ -43,7 +43,7 @@ DeepSeek Harness（DSH）工作区 Bot 插件。无需外部网关，直接复�
 将命令中的 `web` 替换为实际使用的 profile 名称：
 
 ```bash
-dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.2.0/dsh-workspace-bot-0.2.0.tgz
+dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz
 ```
 
 ### 方式三：GitHub 仓库直装（命令行）
@@ -60,7 +60,7 @@ dsh plugin --profile web add github:jmyuwj/dsh-workspace-bot
 
 ```text
 帮我安装 DeepSeek Harness 插件 dsh-workspace-bot：
-1. 执行：dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.2.0/dsh-workspace-bot-0.2.0.tgz
+1. 执行：dsh plugin --profile web add https://github.com/jmyuwj/dsh-workspace-bot/releases/download/v0.3.0/dsh-workspace-bot-0.3.0.tgz
 2. 检查配置中已包含 workspace-bot
 3. 完成后提醒我重启 DSH 并硬刷新浏览器（Ctrl+Shift+R / Cmd+Shift+R）
 ```
@@ -83,14 +83,14 @@ npm run build
 npm pack
 ```
 
-执行后会在根目录生成 `dsh-workspace-bot-0.2.0.tgz`，可通过 **插件 -> 添加插件** 安装，或执行 `dsh plugin --profile web add ./dsh-workspace-bot-0.2.0.tgz`。
+执行后会在根目录生成 `dsh-workspace-bot-0.3.0.tgz`，可通过 **插件 -> 添加插件** 安装，或执行 `dsh plugin --profile web add ./dsh-workspace-bot-0.3.0.tgz`。
 
 ## 使用说明
 
 1. **创建与管理 Bot**：从侧栏点击 **Bots**（或 **更多 -> Bots**）进入管理界面，新建 Bot 并配置名称、绑定工作区、默认模型、推理档位、权限、固定职责和头像；支持调整排序与删除。
 2. **侧栏快捷新建会话**：开启 **侧栏常驻展示该 Bot** 后，该 Bot 会固定在侧栏工作区上方；点击常驻入口即可按其预设快速新建会话。
 3. **管理页恢复最近会话或新建**：在 **已配置 Bot** 列表点击右侧打开图标可恢复该 Bot 在绑定工作区内的最近会话，点击编辑区 **+ 新建会话** 则新建独立会话；删除 Bot 后，历史会话仍保留在 DSH 工作区会话列表中可正常打开。
-4. **查看职责与调整单会话模型**：在会话标题旁（或空白会话选项中）点击 Bot 名称可查看当前会话职责快照、取消本会话 Bot 绑定，或通过 **本会话模型与推理** 仅修改当前会话的模型设置。
+4. **会话层实时切换与移除 Bot**：在会话标题旁（或空白会话选项中）点击 Bot 名称或 **选择 Bot**，即可展开列表实时替换当前会话 Bot 并立即应用其职责、模型与权限；点击右侧外置 `×` 按钮可一键移除当前会话 Bot，同时保留当前会话的模型与权限不变。
 
 > 说明：修改 Bot 的职责与头像会实时同步到已有会话；修改工作区、默认模型与权限仅对新建会话生效。
 

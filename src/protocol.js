@@ -47,8 +47,21 @@ const roleSchema = z.strictObject({
   avatarColor: avatarColorSchema.optional(),
   avatarImage: avatarImageSchema.optional(),
 });
+const sessionBotSchema = z.strictObject({
+  id: botId,
+  name: z.string(),
+  role: z.string(),
+  avatarColor: avatarColorSchema.optional(),
+  avatarImage: avatarImageSchema.optional(),
+});
 const sessionBadgesSchema = z.record(identifier, roleSchema);
 const workspaceSchema = z.strictObject({ id: identifier, title: z.string() });
+const sessionStateSchema = z.strictObject({
+  bot: sessionBotSchema.nullable(),
+  workspaceId: identifier.nullable(),
+  workspaces: z.array(workspaceSchema),
+});
+const assignRequest = z.strictObject({ sessionId: identifier, botId });
 const modelSchema = z.strictObject({
   id: identifier,
   name: z.string(),
@@ -112,5 +125,7 @@ export const workspaceBotRemote = {
     descriptor('sessionBadges', sessionBadgesSchema),
     descriptor('sessionIds', z.array(identifier)),
     descriptor('detach', z.strictObject({ detached: z.boolean() }), identifier),
+    descriptor('sessionState', sessionStateSchema, identifier),
+    descriptor('assign', sessionStateSchema, assignRequest),
   ],
 };

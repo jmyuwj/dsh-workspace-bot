@@ -82,8 +82,21 @@ var roleSchema = import_zod.z.strictObject({
   avatarColor: avatarColorSchema.optional(),
   avatarImage: avatarImageSchema.optional()
 });
+var sessionBotSchema = import_zod.z.strictObject({
+  id: botId,
+  name: import_zod.z.string(),
+  role: import_zod.z.string(),
+  avatarColor: avatarColorSchema.optional(),
+  avatarImage: avatarImageSchema.optional()
+});
 var sessionBadgesSchema = import_zod.z.record(identifier, roleSchema);
 var workspaceSchema = import_zod.z.strictObject({ id: identifier, title: import_zod.z.string() });
+var sessionStateSchema = import_zod.z.strictObject({
+  bot: sessionBotSchema.nullable(),
+  workspaceId: identifier.nullable(),
+  workspaces: import_zod.z.array(workspaceSchema)
+});
+var assignRequest = import_zod.z.strictObject({ sessionId: identifier, botId });
 var modelSchema = import_zod.z.strictObject({
   id: identifier,
   name: import_zod.z.string(),
@@ -144,7 +157,9 @@ var workspaceBotRemote = {
     descriptor("changeModel", sessionSelectionSchema, changeModelRequest),
     descriptor("sessionBadges", sessionBadgesSchema),
     descriptor("sessionIds", import_zod.z.array(identifier)),
-    descriptor("detach", import_zod.z.strictObject({ detached: import_zod.z.boolean() }), identifier)
+    descriptor("detach", import_zod.z.strictObject({ detached: import_zod.z.boolean() }), identifier),
+    descriptor("sessionState", sessionStateSchema, identifier),
+    descriptor("assign", sessionStateSchema, assignRequest)
   ]
 };
 
@@ -218,6 +233,11 @@ var en_default = {
   avatarFailed: "Could not process the image. Try a smaller file.",
   openingBot: "Opening Bot session\u2026",
   detachBot: "Remove Bot from session",
+  chooseBot: "Select Bot",
+  switchBot: "Switch session Bot",
+  currentWorkspaceGroup: "Current workspace",
+  otherWorkspacesGroup: "Other workspaces",
+  noBotsConfigured: "No Bots configured yet",
   persistPinsTitle: "Remember unpinned sidebar plugins",
   persistPinsDesc: "Automatically remembers plugins unpinned into More and restores their hidden state after restarting DSH.",
   persistPinsCount: "Saved hidden items: ",
@@ -298,7 +318,12 @@ var zh_default = {
   avatarHint: "\u652F\u6301 PNG / JPG / WebP\uFF0C\u81EA\u52A8\u88C1\u5207\u538B\u7F29\u4E3A\u65B9\u56FE\u3002",
   avatarFailed: "\u56FE\u7247\u5904\u7406\u5931\u8D25\uFF0C\u8BF7\u6362\u4E00\u5F20\u8F83\u5C0F\u7684\u56FE\u7247\u3002",
   openingBot: "\u6B63\u5728\u6253\u5F00 Bot \u4F1A\u8BDD\u2026",
-  detachBot: "\u53D6\u6D88\u672C\u4F1A\u8BDD Bot",
+  detachBot: "\u79FB\u9664\u5F53\u524D\u4F1A\u8BDD Bot",
+  chooseBot: "\u9009\u62E9 Bot",
+  switchBot: "\u5207\u6362\u672C\u4F1A\u8BDD Bot",
+  currentWorkspaceGroup: "\u5F53\u524D\u5DE5\u4F5C\u533A",
+  otherWorkspacesGroup: "\u5176\u4ED6\u5DE5\u4F5C\u533A",
+  noBotsConfigured: "\u8FD8\u6CA1\u6709\u914D\u7F6E\u4EFB\u4F55 Bot",
   persistPinsTitle: "\u8BB0\u4F4F\u4FA7\u680F\u63D2\u4EF6\u53D6\u6D88\u56FA\u5B9A\u72B6\u6001",
   persistPinsDesc: "\u5F00\u542F\u540E\u81EA\u52A8\u8BB0\u4F4F\u4FA7\u680F\u4E2D\u901A\u8FC7\u56FE\u9489\u6536\u8FDB\u66F4\u591A\u7684\u63D2\u4EF6\uFF0C\u5B8C\u5168\u9000\u51FA\u91CD\u542F\u540E\u4FDD\u6301\u9690\u85CF\u3002",
   persistPinsCount: "\u5DF2\u8BB0\u4F4F\u6536\u8D77\u9879\uFF1A",
@@ -315,9 +340,9 @@ var client_default = `/* Workspace Bot \u2014 aligned with DeepSeek Harness desi
 
 .wb-page,
 .wb-dialog,
-.wb-modal,
 .wb-launcher,
-.wb-role-button {
+.wb-session-switcher,
+.wb-switcher-menu {
   color: var(--dsw-alias-label-primary, #1f2328);
   font-family: inherit;
   box-sizing: border-box;
@@ -325,7 +350,8 @@ var client_default = `/* Workspace Bot \u2014 aligned with DeepSeek Harness desi
 
 .wb-page *,
 .wb-dialog *,
-.wb-modal * {
+.wb-session-switcher *,
+.wb-switcher-menu * {
   box-sizing: border-box;
 }
 
@@ -1282,29 +1308,59 @@ var client_default = `/* Workspace Bot \u2014 aligned with DeepSeek Harness desi
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
 }
 
-/* Conversation Header Role Pill */
-.wb-role-button {
+/* Conversation Session Bot Switcher (Ghost Trigger + External Detach) */
+.wb-session-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 248px;
+  padding: 2px;
+  border-radius: var(--dsw-radius-md, 8px);
+  background: transparent;
+  -webkit-app-region: no-drag;
+  transition: background-color 140ms ease;
+}
+
+.wb-session-switcher:hover,
+.wb-session-switcher.is-open {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.055));
+}
+
+.wb-session-trigger {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 240px;
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12px;
+  min-width: 0;
+  max-width: 210px;
+  height: 24px;
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: calc(var(--dsw-radius-md, 8px) - 2px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1f2328);
+  font: inherit;
+  font-size: 12.5px;
   font-weight: 500;
-  border-radius: 999px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
-  background: var(--dsw-alias-bg-layer-1, transparent);
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
+  line-height: 1;
   white-space: nowrap;
-  -webkit-app-region: no-drag;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  cursor: pointer;
+  transition: color 140ms ease, opacity 140ms ease;
 }
 
-.wb-role-button:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
-  color: var(--dsw-alias-label-primary);
+.wb-session-trigger.is-empty {
+  padding: 0 6px;
+  color: var(--dsw-alias-label-secondary, #59636e);
+}
+
+.wb-session-trigger.is-empty:hover,
+.wb-session-switcher.is-open .wb-session-trigger.is-empty {
+  color: var(--dsw-alias-label-primary, #1f2328);
+}
+
+.wb-session-trigger:disabled,
+.wb-session-detach:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .wb-role-name {
@@ -1313,28 +1369,196 @@ var client_default = `/* Workspace Bot \u2014 aligned with DeepSeek Harness desi
   text-overflow: ellipsis;
 }
 
-/* Shell Overlay Modal (Session Role) */
-.wb-modal-backdrop {
+.wb-session-chevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, #6b7280));
+  transition: transform 140ms ease;
+}
+
+.wb-session-switcher.is-open .wb-session-chevron {
+  transform: rotate(180deg);
+}
+
+.wb-session-detach {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, #6b7280));
+  opacity: 0.72;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.wb-session-switcher:hover .wb-session-detach,
+.wb-session-switcher.is-open .wb-session-detach,
+.wb-session-detach:focus-visible {
+  opacity: 1;
+}
+
+.wb-session-detach:not(:disabled):hover {
+  background: var(--dsw-alias-interactive-bg-hover-danger, rgba(196, 55, 49, 0.12));
+  color: var(--dsw-alias-state-error-primary, #c43731);
+}
+
+/* Shell Overlay Bot Switcher Menu */
+.wb-switcher-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100050;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.36));
+  z-index: 100040;
+  background: transparent;
   -webkit-app-region: no-drag;
 }
 
-.wb-modal {
-  width: min(calc(100vw - 32px), 480px);
-  max-height: calc(100dvh - 40px);
-  padding: 0;
-  border-radius: var(--dsw-radius-xl, 14px);
+.wb-switcher-menu {
+  position: fixed;
+  z-index: 100050;
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  max-height: min(360px, calc(100dvh - 32px));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--dsw-radius-lg, 12px);
   border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
   background: var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1, #fff));
-  box-shadow: var(--dsw-elevation-panel, 0 16px 40px rgba(0, 0, 0, 0.16));
+  box-shadow: var(--dsw-elevation-panel, 0 12px 32px rgba(0, 0, 0, 0.16));
   overflow: hidden;
   -webkit-app-region: no-drag;
+}
+
+.wb-switcher-error {
+  margin: 6px 6px 0;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-interactive-bg-hover-danger, rgba(196, 55, 49, 0.1));
+  color: var(--dsw-alias-state-error-primary, #c43731);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.wb-switcher-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-switcher-group-label {
+  padding: 5px 8px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+}
+
+.wb-switcher-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.07));
+}
+
+.wb-switcher-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-md, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 110ms ease, opacity 110ms ease;
+}
+
+.wb-switcher-item:not(:disabled):hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.055));
+}
+
+.wb-switcher-item.is-selected {
+  background: var(--dsw-alias-interactive-bg-active, rgba(54, 89, 214, 0.1));
+}
+
+.wb-switcher-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.wb-switcher-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-switcher-ws {
+  flex: none;
+  max-width: 92px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-base, rgba(0, 0, 0, 0.045));
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10.5px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-switcher-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-state-business-primary, #3659d6);
+}
+
+.wb-switcher-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.wb-switcher-footer {
+  padding: 5px;
+  border-top: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.07));
+  background: var(--dsw-alias-bg-base, transparent);
+}
+
+.wb-switcher-manage {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.wb-switcher-manage:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.055));
+  color: var(--dsw-alias-label-primary);
 }
 
 /* Native Dialog Overlays (Bot Launcher & Session Role) */
@@ -1515,34 +1739,6 @@ var client_default = `/* Workspace Bot \u2014 aligned with DeepSeek Harness desi
 .wb-load-more {
   align-self: center;
   margin-top: 4px;
-}
-
-.wb-role-box {
-  padding: 12px 14px;
-  border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-alias-bg-base, rgba(0, 0, 0, 0.025));
-  border: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.06));
-  max-height: 44vh;
-  overflow: auto;
-  font-size: 13px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--dsw-alias-label-primary);
-}
-
-.wb-session-model {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.07));
-}
-
-.wb-session-model-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 @media (max-width: 760px) {
@@ -1728,6 +1924,12 @@ function OpenChatIcon({ size = 14 }) {
 }
 function CheckIcon({ size = 13 }) {
   return /* @__PURE__ */ import_react.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M3.4 8.4l3 3.1 6.2-6.6", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }));
+}
+function ChevronDownIcon({ size = 12 }) {
+  return /* @__PURE__ */ import_react.default.createElement("svg", { className: "wb-session-chevron", width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M4.2 6.2L8 10l3.8-3.8", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" }));
+}
+function SettingsIcon({ size = 13 }) {
+  return /* @__PURE__ */ import_react.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "8", cy: "8", r: "2.2", stroke: "currentColor", strokeWidth: "1.5" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" }));
 }
 function BotPanelIcon({ size = 16 }) {
   return /* @__PURE__ */ import_react.default.createElement(BotIcon, { size: typeof size === "number" ? size : 16 });
@@ -1997,68 +2199,23 @@ function Settings({ actions, pinControl, rowBadgeControl, t, tp }) {
     /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-switch-thumb", "aria-hidden": "true" })
   ))), /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-section" }, /* @__PURE__ */ import_react.default.createElement(Field, { label: t("sectionRole"), wide: true, extra: `${draft.role.length} / 16000` }, /* @__PURE__ */ import_react.default.createElement("textarea", { rows: 5, maxLength: 16e3, value: draft.role, placeholder: t("rolePlaceholder"), onChange: (event) => update({ role: event.target.value }) })))), deleting && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-alert wb-alert-danger" }, /* @__PURE__ */ import_react.default.createElement("span", null, t("deleteHint")), /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-alert-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn wb-btn-sm", disabled: working, onClick: () => setDeleting(false) }, t("cancel")), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn wb-btn-sm wb-btn-danger-solid", disabled: working, onClick: () => void persist(config.bots.filter((bot) => bot.id !== draft.id)) }, t("confirmDelete")))), error && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-alert wb-alert-danger", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", null, error), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn wb-btn-sm", onClick: () => refresh() }, t("retry"))), /* @__PURE__ */ import_react.default.createElement("footer", { className: "wb-editor-footer" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-editor-footer-left" }, !creating && /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn wb-btn-danger", disabled: working || deleting, onClick: () => setDeleting(true) }, t("delete"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-editor-footer-right" }, feedback && /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-saved-badge", role: "status" }, /* @__PURE__ */ import_react.default.createElement(CheckIcon, null), feedback), creating && /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn", disabled: working, onClick: cancelCreate }, t("cancel")), /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", className: "wb-btn wb-btn-primary", disabled: working || deleting }, t(creating ? "createBot" : "save"))))))))));
 }
-function SessionModelForm({ sessionId, actions, t }) {
-  const [catalog, setCatalog] = (0, import_react.useState)(null);
-  const [draft, setDraft] = (0, import_react.useState)(null);
-  const [working, setWorking] = (0, import_react.useState)(true);
-  const [feedback, setFeedback] = (0, import_react.useState)("");
-  const [error, setError] = (0, import_react.useState)("");
-  (0, import_react.useEffect)(() => {
-    let active2 = true;
-    Promise.all([actions.catalog(), actions.sessionModel(sessionId)]).then(([choices, model]) => {
-      if (!active2) return;
-      setCatalog(choices);
-      setDraft(model ?? choices.defaultModel);
-    }).catch((err) => {
-      if (active2) setError(err.message);
-    }).finally(() => {
-      if (active2) setWorking(false);
-    });
-    return () => {
-      active2 = false;
-    };
-  }, [actions, sessionId]);
-  const active = catalog?.groups.find((group) => group.id === draft?.provider)?.models.find((model) => model.id === draft?.model);
-  const efforts = active?.reasoning?.efforts ?? [];
-  async function save(event) {
-    event.preventDefault();
-    setWorking(true);
-    setError("");
-    setFeedback("");
-    try {
-      setDraft(await actions.changeModel(sessionId, draft));
-      setFeedback(t("saved"));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setWorking(false);
-    }
-  }
-  return /* @__PURE__ */ import_react.default.createElement("form", { className: "wb-session-model", onSubmit: save }, /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-section-title" }, t("sessionModel")), draft && /* @__PURE__ */ import_react.default.createElement("fieldset", { className: "wb-fields", disabled: working }, /* @__PURE__ */ import_react.default.createElement(Field, { label: t("model") }, /* @__PURE__ */ import_react.default.createElement("select", { required: true, value: modelKey(draft.provider, draft.model), onChange: (event) => {
-    const [provider, model] = JSON.parse(event.target.value);
-    setDraft({ provider, model });
-    setFeedback("");
-  } }, !active && /* @__PURE__ */ import_react.default.createElement("option", { value: modelKey(draft.provider, draft.model) }, draft.model, " (", t("unavailable"), ")"), catalog.groups.map((group) => /* @__PURE__ */ import_react.default.createElement("optgroup", { key: group.id, label: group.name }, group.models.map((model) => /* @__PURE__ */ import_react.default.createElement("option", { key: model.id, value: modelKey(group.id, model.id) }, model.name)))))), /* @__PURE__ */ import_react.default.createElement(Field, { label: t("effort") }, /* @__PURE__ */ import_react.default.createElement("select", { disabled: !efforts.length, value: draft.reasoningEffort ?? "", onChange: (event) => {
-    setDraft({ ...draft, reasoningEffort: event.target.value || void 0 });
-    setFeedback("");
-  } }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, t("defaultEffort")), draft.reasoningEffort && !efforts.some((effort) => effort.id === draft.reasoningEffort) && /* @__PURE__ */ import_react.default.createElement("option", { value: draft.reasoningEffort }, draft.reasoningEffort, " (", t("unavailable"), ")"), efforts.map((effort) => /* @__PURE__ */ import_react.default.createElement("option", { key: effort.id, value: effort.id }, effort.name)))), /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-field-wide wb-session-model-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", className: "wb-btn wb-btn-primary wb-btn-sm", disabled: !active }, t("saveSessionModel")), feedback && /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-saved-badge", role: "status" }, /* @__PURE__ */ import_react.default.createElement(CheckIcon, null), feedback))), working && !draft && /* @__PURE__ */ import_react.default.createElement("p", { className: "wb-muted-inline", role: "status" }, t("loading")), error && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-alert wb-alert-danger", role: "alert" }, t("actionFailed"), error));
-}
-function HeaderAction({ actions, botsStore, sessionRevision, roleModal, t, useSession }) {
+function HeaderAction({ actions, botsStore, sessionRevision, botSwitcher, t, useSession }) {
   const sessionId = useSession((state) => state.sessionId);
+  if (!sessionId) return null;
   return /* @__PURE__ */ import_react.default.createElement(
-    SessionRole,
+    SessionBotControl,
     {
       key: sessionId,
       sessionId,
       actions,
       botsStore,
       sessionRevision,
-      roleModal,
+      botSwitcher,
       t
     }
   );
 }
-function SessionRole({ sessionId, actions, botsStore, sessionRevision, roleModal, t }) {
+function SessionBotControl({ sessionId, actions, botsStore, sessionRevision, botSwitcher, t }) {
   const configVersion = (0, import_react.useSyncExternalStore)(
     botsStore.subscribe,
     () => botsStore.getSnapshot().version ?? ""
@@ -2067,90 +2224,196 @@ function SessionRole({ sessionId, actions, botsStore, sessionRevision, roleModal
     sessionRevision.subscribe,
     sessionRevision.getSnapshot
   );
-  const [record, setRecord] = (0, import_react.useState)(null);
+  const isOpen = (0, import_react.useSyncExternalStore)(
+    botSwitcher.subscribe,
+    () => botSwitcher.getSnapshot()?.sessionId === sessionId
+  );
+  const [sessionInfo, setSessionInfo] = (0, import_react.useState)(null);
+  const [detaching, setDetaching] = (0, import_react.useState)(false);
   (0, import_react.useEffect)(() => {
     let active = true;
-    actions.view(sessionId).then((value) => {
+    actions.sessionState(sessionId).then((info) => {
       if (!active) return;
-      setRecord(value);
-      roleModal.sync(sessionId, value);
+      setSessionInfo(info);
+      botSwitcher.sync(sessionId, info);
     }).catch((error) => {
-      console.warn("Workspace Bot role could not be loaded", error);
+      console.warn("Workspace Bot session state could not be loaded", error);
     });
     return () => {
       active = false;
     };
-  }, [actions, sessionId, configVersion, revision, roleModal]);
-  if (!record) return null;
-  return /* @__PURE__ */ import_react.default.createElement(
-    "button",
-    {
-      className: "wb-role-button",
-      type: "button",
-      title: t("roleTitle"),
-      onClick: () => roleModal.open(sessionId, record)
-    },
-    /* @__PURE__ */ import_react.default.createElement(BotAvatar, { avatarColor: record.avatarColor, avatarImage: record.avatarImage, seed: record.name, size: "xs" }),
-    /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-role-name" }, record.name)
-  );
-}
-function RoleModal({ roleModal, actions, t }) {
-  const modal = (0, import_react.useSyncExternalStore)(roleModal.subscribe, roleModal.getSnapshot);
-  const [showModel, setShowModel] = (0, import_react.useState)(false);
-  const [detaching, setDetaching] = (0, import_react.useState)(false);
-  const [detachError, setDetachError] = (0, import_react.useState)("");
-  (0, import_react.useEffect)(() => {
-    setShowModel(false);
-    setDetachError("");
-  }, [modal?.sessionId, modal === null]);
-  (0, import_react.useEffect)(() => {
-    if (!modal) return;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        roleModal.close();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [modal, roleModal]);
-  if (!modal) return null;
-  const { sessionId, record } = modal;
-  async function detach() {
+  }, [actions, sessionId, configVersion, revision, botSwitcher]);
+  (0, import_react.useEffect)(() => () => {
+    botSwitcher.closeFor(sessionId);
+  }, [botSwitcher, sessionId]);
+  if (!sessionInfo) return null;
+  const { bot, workspaceId, workspaces } = sessionInfo;
+  function toggleMenu(event) {
     if (detaching) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    botSwitcher.toggle({ sessionId, bot, workspaceId, workspaces, rect });
+  }
+  async function handleDetach(event) {
+    event.stopPropagation();
+    if (detaching || !bot) return;
     setDetaching(true);
-    setDetachError("");
+    botSwitcher.close();
     try {
       await actions.detach(sessionId);
-      roleModal.close();
-    } catch (err) {
-      setDetachError(t("actionFailed") + err.message);
+      setSessionInfo((prev) => prev ? { ...prev, bot: null } : prev);
+    } catch (error) {
+      console.warn("Workspace Bot could not be detached", error);
     } finally {
       setDetaching(false);
     }
   }
-  return /* @__PURE__ */ import_react.default.createElement(
-    "div",
+  const wrapClass = [
+    "wb-session-switcher",
+    isOpen ? "is-open" : "",
+    !bot ? "is-empty" : ""
+  ].filter(Boolean).join(" ");
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: wrapClass }, /* @__PURE__ */ import_react.default.createElement(
+    "button",
     {
-      className: "wb-modal-backdrop",
-      role: "presentation",
-      onMouseDown: (event) => {
-        if (event.target === event.currentTarget) roleModal.close();
-      }
+      className: bot ? "wb-session-trigger" : "wb-session-trigger is-empty",
+      type: "button",
+      title: bot ? t("switchBot") : t("chooseBot"),
+      "aria-haspopup": "menu",
+      "aria-expanded": isOpen,
+      disabled: detaching,
+      onClick: toggleMenu
     },
-    /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-modal", role: "dialog", "aria-modal": "true", "aria-label": t("roleTitle") }, /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-dialog-shell" }, /* @__PURE__ */ import_react.default.createElement("header", { className: "wb-dialog-header" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-dialog-title" }, /* @__PURE__ */ import_react.default.createElement(BotAvatar, { avatarColor: record.avatarColor, avatarImage: record.avatarImage, seed: record.name, size: "sm" }), /* @__PURE__ */ import_react.default.createElement("strong", null, record.name)), /* @__PURE__ */ import_react.default.createElement(
+    bot ? /* @__PURE__ */ import_react.default.createElement(BotAvatar, { avatarColor: bot.avatarColor, avatarImage: bot.avatarImage, seed: bot.id, size: "xs" }) : /* @__PURE__ */ import_react.default.createElement(BotIcon, { size: 13 }),
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-role-name" }, bot ? bot.name : t("chooseBot")),
+    /* @__PURE__ */ import_react.default.createElement(ChevronDownIcon, { size: 12 })
+  ), bot && /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "wb-session-detach",
+      title: t("detachBot"),
+      "aria-label": t("detachBot"),
+      disabled: detaching,
+      onClick: (event) => void handleDetach(event)
+    },
+    /* @__PURE__ */ import_react.default.createElement(CloseIcon, { size: 12 })
+  ));
+}
+function BotSwitcherPopover({ botSwitcher, botsStore, actions, t }) {
+  const menu = (0, import_react.useSyncExternalStore)(botSwitcher.subscribe, botSwitcher.getSnapshot);
+  const bots = (0, import_react.useSyncExternalStore)(botsStore.subscribe, () => botsStore.getSnapshot().bots);
+  const [switchingId, setSwitchingId] = (0, import_react.useState)(null);
+  const [error, setError] = (0, import_react.useState)("");
+  const menuRef = (0, import_react.useRef)(null);
+  const [coords, setCoords] = (0, import_react.useState)(null);
+  (0, import_react.useEffect)(() => {
+    setError("");
+    setSwitchingId(null);
+  }, [menu?.sessionId, menu === null]);
+  (0, import_react.useLayoutEffect)(() => {
+    if (!menu) {
+      setCoords(null);
+      return;
+    }
+    const margin = 8;
+    const width = menuRef.current?.offsetWidth || 264;
+    const height = menuRef.current?.offsetHeight || 220;
+    const { rect } = menu;
+    let left = rect.right - width;
+    if (left < margin) left = Math.max(margin, rect.left);
+    if (left + width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - width - margin);
+    }
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - margin && rect.top > height + margin) {
+      top = Math.max(margin, rect.top - height - 6);
+    }
+    setCoords({ left: Math.round(left), top: Math.round(top) });
+  }, [menu, bots.length, error]);
+  (0, import_react.useEffect)(() => {
+    if (!menu) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        botSwitcher.close();
+      }
+    };
+    const onResize = () => botSwitcher.close();
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [menu, botSwitcher]);
+  if (!menu) return null;
+  const { sessionId, bot: currentBot, workspaceId, workspaces } = menu;
+  const workspaceNames = new Map((workspaces ?? []).map((item) => [item.id, item.title]));
+  const localBots = workspaceId ? bots.filter((item) => item.workspaceId === workspaceId) : [];
+  const otherBots = workspaceId ? bots.filter((item) => item.workspaceId !== workspaceId) : bots;
+  async function pickBot(targetBot) {
+    if (switchingId !== null) return;
+    if (currentBot?.id === targetBot.id) {
+      botSwitcher.close();
+      return;
+    }
+    setSwitchingId(targetBot.id);
+    setError("");
+    try {
+      await actions.assign(sessionId, targetBot.id);
+      botSwitcher.close();
+    } catch (err) {
+      setError(t("actionFailed") + err.message);
+    } finally {
+      setSwitchingId(null);
+    }
+  }
+  function openSettings() {
+    botSwitcher.close();
+    actions.settings();
+  }
+  function renderItem(item, showWorkspace) {
+    const selected = currentBot?.id === item.id;
+    const wsTitle = workspaceNames.get(item.workspaceId) ?? t("unavailable");
+    return /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
+        key: item.id,
         type: "button",
-        className: "wb-icon-btn wb-dialog-close",
-        title: t("close"),
-        "aria-label": t("close"),
-        onClick: () => roleModal.close()
+        role: "menuitemradio",
+        "aria-checked": selected,
+        className: selected ? "wb-switcher-item is-selected" : "wb-switcher-item",
+        disabled: switchingId !== null,
+        onClick: () => void pickBot(item)
       },
-      /* @__PURE__ */ import_react.default.createElement(CloseIcon, { size: 16 })
-    )), /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-dialog-body" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-role-box" }, record.role || t("noRole")), showModel && /* @__PURE__ */ import_react.default.createElement(SessionModelForm, { sessionId, actions, t }), detachError && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-alert wb-alert-danger", role: "alert" }, detachError)), /* @__PURE__ */ import_react.default.createElement("footer", { className: "wb-dialog-footer" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn wb-btn-sm", disabled: detaching, "aria-expanded": showModel, onClick: () => setShowModel((value) => !value) }, t("sessionModel")), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-btn wb-btn-sm wb-btn-danger", disabled: detaching, onClick: () => void detach() }, t("detachBot")))))
-  );
+      /* @__PURE__ */ import_react.default.createElement(BotAvatar, { avatarColor: item.avatarColor, avatarImage: item.avatarImage, seed: item.id, size: "xs" }),
+      /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-switcher-name" }, item.name),
+      showWorkspace && /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-switcher-ws" }, wsTitle),
+      selected && /* @__PURE__ */ import_react.default.createElement("span", { className: "wb-switcher-check" }, /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 13 }))
+    );
+  }
+  const style = coords ? { left: `${coords.left}px`, top: `${coords.top}px` } : { left: `${Math.max(8, Math.round(menu.rect.left))}px`, top: `${Math.round(menu.rect.bottom + 6)}px`, visibility: "hidden" };
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(
+    "div",
+    {
+      className: "wb-switcher-backdrop",
+      role: "presentation",
+      onMouseDown: () => botSwitcher.close()
+    }
+  ), /* @__PURE__ */ import_react.default.createElement(
+    "div",
+    {
+      ref: menuRef,
+      className: "wb-switcher-menu",
+      style,
+      role: "menu",
+      "aria-label": t("switchBot")
+    },
+    error && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-error", role: "alert" }, error),
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-list" }, bots.length === 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-empty" }, t("noBotsConfigured")), localBots.length > 0 && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-group-label" }, t("currentWorkspaceGroup")), localBots.map((item) => renderItem(item, false))), localBots.length > 0 && otherBots.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-divider" }), otherBots.length > 0 && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, workspaceId && /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-group-label" }, t("otherWorkspacesGroup")), otherBots.map((item) => renderItem(item, true)))),
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "wb-switcher-footer" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "wb-switcher-manage", onClick: openSettings }, /* @__PURE__ */ import_react.default.createElement(SettingsIcon, { size: 13 }), /* @__PURE__ */ import_react.default.createElement("span", null, t("settings"))))
+  ));
 }
 function SessionRowBadge({ sessionId, useSessionBadges }) {
   const badge = useSessionBadges((items) => items[sessionId] ?? null);
@@ -2424,33 +2687,46 @@ function register(ctx, t, tp, ts) {
       for (const listener of sessionRevListeners) listener();
     }
   };
-  let modalState = null;
-  const modalListeners = /* @__PURE__ */ new Set();
-  function emitModal(next) {
-    modalState = next;
-    for (const listener of modalListeners) listener();
+  let switcherState = null;
+  const switcherListeners = /* @__PURE__ */ new Set();
+  function emitSwitcher(next) {
+    switcherState = next;
+    for (const listener of switcherListeners) listener();
   }
-  const roleModal = {
-    getSnapshot: () => modalState,
+  const botSwitcher = {
+    getSnapshot: () => switcherState,
     subscribe(listener) {
-      modalListeners.add(listener);
-      return () => modalListeners.delete(listener);
+      switcherListeners.add(listener);
+      return () => switcherListeners.delete(listener);
     },
-    open(sessionId, record) {
-      emitModal({ sessionId, record });
+    open(next) {
+      emitSwitcher(next);
     },
     close() {
-      if (modalState === null) return;
-      emitModal(null);
+      if (switcherState === null) return;
+      emitSwitcher(null);
     },
-    sync(sessionId, record) {
-      if (!modalState || modalState.sessionId !== sessionId) return;
-      if (!record) {
-        emitModal(null);
+    closeFor(sessionId) {
+      if (switcherState?.sessionId !== sessionId) return;
+      emitSwitcher(null);
+    },
+    toggle(next) {
+      if (switcherState && switcherState.sessionId === next.sessionId) {
+        emitSwitcher(null);
         return;
       }
-      if (JSON.stringify(modalState.record) !== JSON.stringify(record)) {
-        emitModal({ sessionId, record });
+      emitSwitcher(next);
+    },
+    sync(sessionId, info) {
+      if (!switcherState || switcherState.sessionId !== sessionId) return;
+      const next = {
+        ...switcherState,
+        bot: info.bot,
+        workspaceId: info.workspaceId,
+        workspaces: info.workspaces
+      };
+      if (JSON.stringify(switcherState) !== JSON.stringify(next)) {
+        emitSwitcher(next);
       }
     }
   };
@@ -2511,7 +2787,7 @@ function register(ctx, t, tp, ts) {
   };
   ctx.effect(() => () => {
     clearPinnedPanels();
-    roleModal.close();
+    botSwitcher.close();
     if (rowBadgeDisposer) {
       try {
         rowBadgeDisposer();
@@ -2656,14 +2932,19 @@ function register(ctx, t, tp, ts) {
       if (hasAnyRowBadge(state)) void refreshBadges();
       ctx.uiWorkspace.openSession(sessionId);
     },
-    sessionModel: (sessionId) => call("sessionModel", sessionId),
-    changeModel: (sessionId, model) => call("changeModel", { sessionId, ...model }),
     settings: () => ctx.layout.selectPanel(panelId),
     back: () => ctx.layout.selectPanel(null),
-    async view(sessionId) {
-      const value = await call("view", sessionId);
-      if (value) botSessionIds.add(sessionId);
+    async sessionState(sessionId) {
+      const value = await call("sessionState", sessionId);
+      if (value.bot) botSessionIds.add(sessionId);
       else botSessionIds.delete(sessionId);
+      return value;
+    },
+    async assign(sessionId, botId2) {
+      const value = await call("assign", { sessionId, botId: botId2 });
+      botSessionIds.add(sessionId);
+      sessionRevision.bump();
+      if (hasAnyRowBadge(state)) void refreshBadges();
       return value;
     },
     async detach(sessionId) {
@@ -2684,9 +2965,9 @@ function register(ctx, t, tp, ts) {
   ctx.slots.inject("shell.overlay", () => ctx.slots.register({ name: "shell.overlay", id: panelId }, Styles));
   ctx.slots.inject("shell.overlay", () => ctx.slots.register({
     name: "shell.overlay",
-    id: `${panelId}:role-modal`,
-    inject: () => ({ roleModal, actions, t })
-  }, RoleModal));
+    id: `${panelId}:bot-switcher`,
+    inject: () => ({ botSwitcher, botsStore, actions, t })
+  }, BotSwitcherPopover));
   ctx.slots.inject(panelListSlot, () => ctx.slots.register({
     name: panelListSlot,
     id: panelId,
@@ -2711,7 +2992,7 @@ function register(ctx, t, tp, ts) {
       name,
       id: panelId,
       order: 5,
-      inject: () => ({ actions, botsStore, sessionRevision, roleModal, t })
+      inject: () => ({ actions, botsStore, sessionRevision, botSwitcher, t })
     }, HeaderAction));
   }
 }

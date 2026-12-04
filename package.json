@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-bot",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Workspace-bound Bot shortcuts and session settings for DeepSeek Harness",
   "license": "MIT",

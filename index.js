@@ -367,6 +367,64 @@ export default class WorkspaceBot extends TypertRemoteService {
     return this.resolveBotSnapshot(record);
   }
 
+  workspaceList() {
+    return this.ctx.workspaceRegistry.list().map(({ id, title }) => ({ id, title }));
+  }
+
+  sessionWorkspaceId(sessionId) {
+    const workspace = this.ctx.workspaceRegistry.list().find(item => item.sessionIds.includes(sessionId));
+    return workspace?.id ?? null;
+  }
+
+  resolveSessionBot(record, configured) {
+    return {
+      id: record.bot.id,
+      ...this.resolveBotSnapshot(record, configured),
+    };
+  }
+
+  async sessionState(sessionId) {
+    this.requireOwner();
+    const record = this.sessions.get(sessionId);
+    const workspaceId = this.sessionWorkspaceId(sessionId);
+    const workspaces = this.workspaceList();
+    if (record === undefined || record.phase === 'pending') {
+      return { bot: null, workspaceId, workspaces };
+    }
+    await this.sessions.update(sessionId, current => ({ ...current, lastOpenedAt: this.openedAt() }));
+    return {
+      bot: this.resolveSessionBot(record),
+      workspaceId,
+      workspaces,
+    };
+  }
+
+  async assign({ sessionId, botId }) {
+    this.requireOwner();
+    const bot = this.configuration().bots.find(candidate => candidate.id === botId);
+    if (!bot) throw badRequest('The Bot has been removed or is unavailable.');
+    if (this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId) || !await this.sessionExists(sessionId)) {
+      throw badRequest('The session is unavailable or archived.');
+    }
+    const nextModel = selection(bot);
+    await this.ctx.llm.resolveCallConfig(nextModel);
+    this.ctx.permissionPresets.resolve(bot.permission);
+    const resolved = await this.ctx.sessionController.resolveAgent(sessionId);
+    if ('error' in resolved) throw resolved.error;
+    const { agent } = resolved;
+    agent.model.select(nextModel);
+    this.ctx.permissionPresets.set(agent.session, bot.permission);
+    await this.ctx.sessions.flush(agent.session);
+    const record = { bot, phase: 'ready', lastOpenedAt: this.openedAt() };
+    await this.sessions.put(sessionId, record);
+    this.installRole(agent, record);
+    return {
+      bot: this.resolveSessionBot(record),
+      workspaceId: this.sessionWorkspaceId(sessionId),
+      workspaces: this.workspaceList(),
+    };
+  }
+
   async detach(sessionId) {
     this.requireOwner();
     const agent = this.ctx.agents.get(sessionId);
